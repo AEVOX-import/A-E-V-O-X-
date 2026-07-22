@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Importaciones</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --f-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --f-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    --ink:#16233A;
+    --paper:#EEF1F5;
+    --card:#FFFFFF;
+    --teal:#1C8C8C;
+    --teal-dark:#0E5C5C;
+    --amber:#C8892B;
+    --amber-bg:#FBF0DD;
+    --coral:#C94A3F;
+    --coral-bg:#FBEAE7;
+    --border:#D7DCE3;
+    --muted:#6B7686;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--f-sans);
+    padding:24px 16px 60px;
+  }
+  .wrap{max-width:920px;margin:0 auto;}
+  .route{
+    display:flex;align-items:center;gap:12px;
+    background:var(--card);border:1px solid var(--border);border-radius:14px;
+    padding:16px 20px;margin-bottom:20px;
+  }
+  .route .node{
+    display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0;
+  }
+  .route .dot{width:14px;height:14px;border-radius:50%;background:var(--teal);}
+  .route .label{font-size:12px;color:var(--muted);font-weight:500;}
+  .route .line{
+    flex:1;height:2px;background:repeating-linear-gradient(90deg,var(--border) 0 6px,transparent 6px 11px);
+    position:relative;
+  }
+  .route h1{
+    font-family:var(--f-sans);
+    font-size:20px;margin:0;font-weight:700;
+    flex:1;
+  }
+  .kpis{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:12px;margin-bottom:22px;
+  }
+  .stamp{
+    background:var(--card);border:1.5px dashed var(--border);border-radius:12px;
+    padding:14px 16px;text-align:center;
+  }
+  .stamp .l{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;}
+  .stamp .v{font-family:var(--f-mono);font-size:20px;font-weight:600;margin-top:4px;}
+  .stamp.pos .v{color:var(--teal-dark);}
+  .stamp.neg .v{color:var(--coral);}
+  .tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border);}
+  .tab{
+    padding:10px 16px;font-size:14px;font-weight:600;color:var(--muted);
+    cursor:pointer;border-bottom:2px solid transparent;user-select:none;
+  }
+  .tab.active{color:var(--ink);border-bottom-color:var(--teal);}
+  .panel{display:none;}
+  .panel.active{display:block;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:16px;}
+  .card h2{font-family:var(--f-sans);font-size:15px;margin:0 0 12px;font-weight:600;}
+  .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px;}
+  label{font-size:12px;color:var(--muted);font-weight:500;display:block;margin-bottom:4px;}
+  input,select{
+    width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;
+    font-family:var(--f-sans);font-size:14px;background:#fff;color:var(--ink);
+  }
+  input:focus,select:focus{outline:2px solid var(--teal);outline-offset:1px;}
+  button{
+    background:var(--teal);color:#fff;border:none;border-radius:8px;
+    padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:var(--f-sans);
+  }
+  button:hover{background:var(--teal-dark);}
+  button.secondary{background:#fff;color:var(--ink);border:1px solid var(--border);}
+  button.secondary:hover{background:var(--paper);}
+  button.danger{background:#fff;color:var(--coral);border:1px solid var(--coral-bg);padding:5px 9px;font-size:12px;}
+  button.danger:hover{background:var(--coral-bg);}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th{text-align:left;padding:8px 10px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;letter-spacing:.04em;}
+  td{padding:9px 10px;border-bottom:1px solid var(--border);font-family:var(--f-mono);font-size:12.5px;}
+  td.txt{font-family:var(--f-sans);}
+  tr:last-child td{border-bottom:none;}
+  .empty{color:var(--muted);font-size:13px;padding:16px;text-align:center;}
+  .stock-low{color:var(--coral);font-weight:600;}
+  .actions{display:flex;gap:8px;margin-top:8px;}
+  .badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;}
+  .badge.teal{background:#E1F0EE;color:var(--teal-dark);}
+  .badge.amber{background:var(--amber-bg);color:var(--amber);}
+  .status{font-size:12px;color:var(--muted);margin-top:6px;min-height:16px;}
+  .export-row{display:flex;gap:10px;flex-wrap:wrap;}
+  .setup-banner{
+    background:var(--amber-bg);border:1px solid var(--amber);border-radius:12px;
+    padding:14px 18px;margin-bottom:20px;font-size:13px;
+  }
+  .setup-banner b{color:var(--amber);}
+  .sync-pill{
+    display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);
+    background:var(--card);border:1px solid var(--border);border-radius:999px;padding:4px 12px;margin-bottom:14px;
+  }
+  .sync-dot{width:7px;height:7px;border-radius:50%;background:var(--teal);}
+  .sync-dot.off{background:var(--coral);}
+  .gate{
+    max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--border);
+    border-radius:14px;padding:24px;text-align:center;
+  }
+  .gate input{margin-bottom:10px;}
+  @media(max-width:520px){
+    .route h1{font-size:16px;}
+    .route .label{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="gate" class="gate" style="display:none">
+  <h2 style="font-family:var(--f-sans);margin-top:0">Ingresa tu código de negocio</h2>
+  <p style="font-size:13px;color:var(--muted)">Usa el mismo código en el celular y en la laptop para que compartan los mismos datos. Invéntalo tú (ej: <code>miNegocio2026</code>) y no lo compartas con nadie más.</p>
+  <input id="gate-input" placeholder="Ej: importaciones-juan">
+  <button onclick="entrarConCodigo()" style="width:100%">Entrar</button>
+  <div class="status" id="gate-status"></div>
+</div>
+
+<div id="app-root" style="display:none">
+<div class="wrap">
+
+  <div id="setup-banner" class="setup-banner" style="display:none">
+    <b>Falta un paso:</b> este archivo aún no está conectado a una base de datos, así que por ahora solo guarda en este navegador. Sigue las instrucciones que te dieron para conectar Firebase y así sincronizar entre tus dispositivos.
+  </div>
+
+  <div class="sync-pill"><span class="sync-dot" id="sync-dot"></span><span id="sync-text">Conectando...</span></div>
+
+
+  <div class="route">
+    <div class="node"><div class="dot"></div><span class="label">China</span></div>
+    <div class="line"></div>
+    <h1>Control de importaciones</h1>
+    <div class="line"></div>
+    <div class="node"><div class="dot" style="background:var(--amber)"></div><span class="label">Perú</span></div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="general">General</div>
+    <div class="tab" data-tab="productos">Productos</div>
+    <div class="tab" data-tab="compras">Compras</div>
+    <div class="tab" data-tab="ventas">Ventas</div>
+    <div class="tab" data-tab="datos">Datos</div>
+  </div>
+
+  <div class="panel active" id="panel-general">
+    <div class="card">
+      <h2>Stock e inventario por producto</h2>
+      <div id="tabla-general"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-productos">
+    <div class="card">
+      <h2>Agregar producto</h2>
+      <div class="form-row">
+        <div><label>Nombre</label><input id="p-nombre" placeholder="Case iPhone 17 Pro Max"></div>
+        <div><label>Categoría</label>
+          <select id="p-categoria">
+            <option>Case para celular</option>
+            <option>Audífonos</option>
+            <option>Kit de limpieza</option>
+            <option>Protector de vidrio</option>
+            <option>Otro</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="agregarProducto()">Agregar producto</button>
+      <div class="status" id="p-status"></div>
+    </div>
+    <div class="card">
+      <h2>Mis productos</h2>
+      <div id="tabla-productos"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-compras">
+    <div class="card">
+      <h2>Registrar compra</h2>
+      <div class="form-row">
+        <div><label>Producto</label><select id="c-producto"></select></div>
+        <div><label>Cantidad</label><input id="c-cantidad" type="number" min="1" step="1" placeholder="10"></div>
+        <div><label>Costo unitario (S/)</label><input id="c-costo" type="number" min="0" step="0.01" placeholder="12.50"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Proveedor (opcional)</label><input id="c-proveedor" placeholder="Proveedor de China"></div>
+        <div><label>Fecha</label><input id="c-fecha" type="date"></div>
+      </div>
+      <button onclick="agregarCompra()">Registrar compra</button>
+      <div class="status" id="c-status"></div>
+    </div>
+    <div class="card">
+      <h2>Historial de compras</h2>
+      <div id="tabla-compras"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-ventas">
+    <div class="card">
+      <h2>Registrar venta</h2>
+      <div class="form-row">
+        <div><label>Producto</label><select id="v-producto"></select></div>
+        <div><label>Cantidad</label><input id="v-cantidad" type="number" min="1" step="1" placeholder="1"></div>
+        <div><label>Precio unitario (S/)</label><input id="v-precio" type="number" min="0" step="0.01" placeholder="35.00"></div>
+      </div>
+      <div class="form-row">
+        <div><label>Cliente (opcional)</label><input id="v-cliente" placeholder="Nombre del cliente"></div>
+        <div><label>Fecha</label><input id="v-fecha" type="date"></div>
+      </div>
+      <button onclick="agregarVenta()">Registrar venta</button>
+      <div class="status" id="v-status"></div>
+    </div>
+    <div class="card">
+      <h2>Historial de ventas</h2>
+      <div id="tabla-ventas"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-datos">
+    <div class="card">
+      <h2>Respaldo de tus datos</h2>
+      <p style="font-size:13px;color:var(--muted);margin-top:0">
+        Todo se guarda automáticamente. Además puedes exportar un respaldo cuando quieras, por si acaso.
+      </p>
+      <div class="export-row">
+        <button class="secondary" onclick="exportarJSON()">Descargar respaldo completo (.json)</button>
+        <button class="secondary" onclick="exportarCSV()">Descargar movimientos (.csv)</button>
+      </div>
+      <div class="status" id="datos-status"></div>
+    </div>
+    <div class="card">
+      <h2>Pasar datos entre celular y laptop</h2>
+      <p style="font-size:13px;color:var(--muted);margin-top:0">
+        Este archivo guarda la información por separado en cada dispositivo. Para llevar lo del celular a la laptop (o viceversa): copia el código aquí, pégalo en el otro dispositivo y presiona "Cargar código".
+      </p>
+      <label>Código de tus datos</label>
+      <textarea id="sync-box" rows="4" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-family:var(--f-mono);font-size:12px;resize:vertical;"></textarea>
+      <div class="export-row" style="margin-top:10px">
+        <button class="secondary" onclick="copiarCodigo()">Generar y copiar código</button>
+        <button class="secondary" onclick="cargarCodigo()">Cargar código pegado</button>
+      </div>
+      <div class="status" id="sync-status"></div>
+    </div>
+    <div class="card">
+      <h2 style="color:var(--coral)">Zona de riesgo</h2>
+      <p style="font-size:13px;color:var(--muted);margin-top:0">Esto borra todos los productos, compras y ventas guardados. No se puede deshacer.</p>
+      <button class="danger" style="padding:9px 16px;font-size:14px" onclick="borrarTodo()">Borrar todos los datos</button>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ======================================================================
+// CONFIGURACIÓN DE FIREBASE — PEGA AQUÍ TUS DATOS (ver instrucciones)
+// Ve a console.firebase.google.com > tu proyecto > ícono de engranaje >
+// Configuración del proyecto > baja hasta "Tus apps" > SDK setup and
+// configuration > copia el objeto firebaseConfig y pégalo abajo.
+// ======================================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBHM-3EragMFmCNmcaYXo6OcQ6CTQhOkKw",
+  authDomain: "a-e-v-o-x---importaciones.firebaseapp.com",
+  projectId: "a-e-v-o-x---importaciones",
+};
+// ======================================================================
+
+let state = { productos: [], compras: [], ventas: [] };
+const STORAGE_KEY = 'negocio-data';
+const CODIGO_KEY = 'negocio-codigo';
+let db = null;
+let codigoNegocio = null;
+let firebaseListo = false;
+let guardando = false;
+
+function uid(){ return Math.random().toString(36).slice(2,10); }
+function hoy(){ return new Date().toISOString().slice(0,10); }
+function fmt(n){ return 'S/ ' + (Math.round(n*100)/100).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+function setSyncEstado(on, texto){
+  document.getElementById('sync-dot').classList.toggle('off', !on);
+  document.getElementById('sync-text').textContent = texto;
+}
+
+function iniciarFirebase(){
+  if(firebaseConfig.apiKey.startsWith('PEGA_AQUI')){
+    document.getElementById('setup-banner').style.display = 'block';
+    setSyncEstado(false, 'Sin conectar (solo este navegador)');
+    return false;
+  }
+  try{
+    const app = firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    return true;
+  }catch(e){
+    console.error(e);
+    setSyncEstado(false, 'Error al conectar');
+    return false;
+  }
+}
+
+async function entrarConCodigo(){
+  const val = document.getElementById('gate-input').value.trim();
+  if(!val){ document.getElementById('gate-status').textContent = 'Escribe un código.'; return; }
+  localStorage.setItem(CODIGO_KEY, val);
+  codigoNegocio = val;
+  document.getElementById('gate').style.display = 'none';
+  document.getElementById('app-root').style.display = 'block';
+  await cargar();
+}
+
+async function cargar(){
+  firebaseListo = iniciarFirebase();
+
+  if(firebaseListo && codigoNegocio){
+    setSyncEstado(true, 'Sincronizando...');
+    db.collection('negocios').doc(codigoNegocio).onSnapshot(doc=>{
+      if(guardando) return;
+      if(doc.exists){
+        state = doc.data().state ? JSON.parse(doc.data().state) : state;
+      }
+      setSyncEstado(true, 'Sincronizado');
+      renderAll();
+    }, err=>{
+      console.error(err);
+      setSyncEstado(false, 'Error de sincronización');
+    });
+  }else{
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){ state = JSON.parse(raw); }
+    }catch(e){}
+    renderAll();
+  }
+}
+
+async function guardar(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+  if(firebaseListo && codigoNegocio && db){
+    guardando = true;
+    try{
+      await db.collection('negocios').doc(codigoNegocio).set({ state: JSON.stringify(state), actualizado: Date.now() });
+    }catch(e){ console.error('Error guardando en Firebase', e); }
+    guardando = false;
+  }
+}
+
+function movimientos(productoId){
+  const c = state.compras.filter(x=>x.productoId===productoId).reduce((a,b)=>a+b.cantidad,0);
+  const v = state.ventas.filter(x=>x.productoId===productoId).reduce((a,b)=>a+b.cantidad,0);
+  const invertido = state.compras.filter(x=>x.productoId===productoId).reduce((a,b)=>a+b.cantidad*b.costoUnitario,0);
+  const vendidoS = state.ventas.filter(x=>x.productoId===productoId).reduce((a,b)=>a+b.cantidad*b.precioUnitario,0);
+  const costoProm = c>0 ? invertido/c : 0;
+  const costoDeVendido = costoProm * v;
+  const ganancia = vendidoS - costoDeVendido;
+  return { comprado:c, vendido:v, stock:c-v, invertido, vendidoS, ganancia, costoProm };
+}
+
+function totales(){
+  let invertido=0, vendidoS=0, ganancia=0, stock=0;
+  state.productos.forEach(p=>{
+    const m = movimientos(p.id);
+    invertido += m.invertido; vendidoS += m.vendidoS; ganancia += m.ganancia; stock += m.stock;
+  });
+  return { invertido, vendidoS, ganancia, stock };
+}
+
+function renderKpis(){
+  const t = totales();
+  document.getElementById('kpis').innerHTML = `
+    <div class="stamp"><div class="l">Invertido</div><div class="v">${fmt(t.invertido)}</div></div>
+    <div class="stamp"><div class="l">Vendido</div><div class="v">${fmt(t.vendidoS)}</div></div>
+    <div class="stamp ${t.ganancia>=0?'pos':'neg'}"><div class="l">Ganancia neta</div><div class="v">${fmt(t.ganancia)}</div></div>
+    <div class="stamp"><div class="l">Unidades en stock</div><div class="v">${t.stock}</div></div>
+  `;
+}
+
+function renderGeneral(){
+  const el = document.getElementById('tabla-general');
+  if(state.productos.length===0){ el.innerHTML='<div class="empty">Agrega un producto para empezar a ver tu stock.</div>'; return; }
+  let rows = state.productos.map(p=>{
+    const m = movimientos(p.id);
+    const stockClass = m.stock<=2 ? 'stock-low' : '';
+    return `<tr>
+      <td class="txt">${p.nombre}<br><span class="badge teal">${p.categoria}</span></td>
+      <td>${m.comprado}</td>
+      <td>${m.vendido}</td>
+      <td class="${stockClass}">${m.stock}</td>
+      <td>${fmt(m.invertido)}</td>
+      <td>${fmt(m.ganancia)}</td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<table><tr><th>Producto</th><th>Comprado</th><th>Vendido</th><th>Stock</th><th>Invertido</th><th>Ganancia</th></tr>${rows}</table>`;
+}
+
+function renderProductos(){
+  const el = document.getElementById('tabla-productos');
+  if(state.productos.length===0){ el.innerHTML='<div class="empty">Aún no has agregado productos.</div>'; return; }
+  let rows = state.productos.map(p=>`<tr>
+    <td class="txt">${p.nombre}</td>
+    <td class="txt">${p.categoria}</td>
+    <td><button class="danger" onclick="borrarProducto('${p.id}')">Eliminar</button></td>
+  </tr>`).join('');
+  el.innerHTML = `<table><tr><th>Nombre</th><th>Categoría</th><th></th></tr>${rows}</table>`;
+
+  const selects = [document.getElementById('c-producto'), document.getElementById('v-producto')];
+  selects.forEach(s=>{
+    const cur = s.value;
+    s.innerHTML = state.productos.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('');
+    if(cur) s.value = cur;
+  });
+}
+
+function renderCompras(){
+  const el = document.getElementById('tabla-compras');
+  const ordenadas = [...state.compras].sort((a,b)=> b.fecha.localeCompare(a.fecha));
+  if(ordenadas.length===0){ el.innerHTML='<div class="empty">Aún no has registrado compras.</div>'; return; }
+  let rows = ordenadas.map(c=>{
+    const p = state.productos.find(x=>x.id===c.productoId);
+    return `<tr>
+      <td>${c.fecha}</td>
+      <td class="txt">${p?p.nombre:'(eliminado)'}</td>
+      <td>${c.cantidad}</td>
+      <td>${fmt(c.costoUnitario)}</td>
+      <td>${fmt(c.cantidad*c.costoUnitario)}</td>
+      <td class="txt">${c.proveedor||'—'}</td>
+      <td><button class="danger" onclick="borrarCompra('${c.id}')">Eliminar</button></td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<table><tr><th>Fecha</th><th>Producto</th><th>Cant.</th><th>Costo u.</th><th>Total</th><th>Proveedor</th><th></th></tr>${rows}</table>`;
+}
+
+function renderVentas(){
+  const el = document.getElementById('tabla-ventas');
+  const ordenadas = [...state.ventas].sort((a,b)=> b.fecha.localeCompare(a.fecha));
+  if(ordenadas.length===0){ el.innerHTML='<div class="empty">Aún no has registrado ventas.</div>'; return; }
+  let rows = ordenadas.map(v=>{
+    const p = state.productos.find(x=>x.id===v.productoId);
+    return `<tr>
+      <td>${v.fecha}</td>
+      <td class="txt">${p?p.nombre:'(eliminado)'}</td>
+      <td>${v.cantidad}</td>
+      <td>${fmt(v.precioUnitario)}</td>
+      <td>${fmt(v.cantidad*v.precioUnitario)}</td>
+      <td class="txt">${v.cliente||'—'}</td>
+      <td><button class="danger" onclick="borrarVenta('${v.id}')">Eliminar</button></td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<table><tr><th>Fecha</th><th>Producto</th><th>Cant.</th><th>Precio u.</th><th>Total</th><th>Cliente</th><th></th></tr>${rows}</table>`;
+}
+
+function renderAll(){
+  renderKpis(); renderGeneral(); renderProductos(); renderCompras(); renderVentas();
+}
+
+async function agregarProducto(){
+  const nombre = document.getElementById('p-nombre').value.trim();
+  const categoria = document.getElementById('p-categoria').value;
+  const status = document.getElementById('p-status');
+  if(!nombre){ status.textContent = 'Escribe un nombre de producto.'; status.style.color='var(--coral)'; return; }
+  state.productos.push({ id:uid(), nombre, categoria });
+  document.getElementById('p-nombre').value='';
+  await guardar();
+  renderAll();
+  status.textContent = 'Producto agregado.'; status.style.color='var(--teal-dark)';
+}
+
+async function borrarProducto(id){
+  state.productos = state.productos.filter(p=>p.id!==id);
+  state.compras = state.compras.filter(c=>c.productoId!==id);
+  state.ventas = state.ventas.filter(v=>v.productoId!==id);
+  await guardar();
+  renderAll();
+}
+
+async function agregarCompra(){
+  const productoId = document.getElementById('c-producto').value;
+  const cantidad = parseFloat(document.getElementById('c-cantidad').value);
+  const costoUnitario = parseFloat(document.getElementById('c-costo').value);
+  const proveedor = document.getElementById('c-proveedor').value.trim();
+  const fecha = document.getElementById('c-fecha').value || hoy();
+  const status = document.getElementById('c-status');
+  if(!productoId){ status.textContent='Primero agrega un producto en la pestaña Productos.'; status.style.color='var(--coral)'; return; }
+  if(!cantidad || cantidad<=0 || !(costoUnitario>=0)){ status.textContent='Revisa la cantidad y el costo.'; status.style.color='var(--coral)'; return; }
+  state.compras.push({ id:uid(), productoId, cantidad, costoUnitario, proveedor, fecha });
+  document.getElementById('c-cantidad').value=''; document.getElementById('c-costo').value=''; document.getElementById('c-proveedor').value='';
+  await guardar();
+  renderAll();
+  status.textContent = 'Compra registrada.'; status.style.color='var(--teal-dark)';
+}
+
+async function borrarCompra(id){
+  state.compras = state.compras.filter(c=>c.id!==id);
+  await guardar();
+  renderAll();
+}
+
+async function agregarVenta(){
+  const productoId = document.getElementById('v-producto').value;
+  const cantidad = parseFloat(document.getElementById('v-cantidad').value);
+  const precioUnitario = parseFloat(document.getElementById('v-precio').value);
+  const cliente = document.getElementById('v-cliente').value.trim();
+  const fecha = document.getElementById('v-fecha').value || hoy();
+  const status = document.getElementById('v-status');
+  if(!productoId){ status.textContent='Primero agrega un producto en la pestaña Productos.'; status.style.color='var(--coral)'; return; }
+  if(!cantidad || cantidad<=0 || !(precioUnitario>=0)){ status.textContent='Revisa la cantidad y el precio.'; status.style.color='var(--coral)'; return; }
+  const m = movimientos(productoId);
+  if(cantidad > m.stock){ status.textContent = `Ojo: solo te quedan ${m.stock} unidades en stock. Se registrará igual.`; status.style.color='var(--amber)'; }
+  else{ status.textContent = 'Venta registrada.'; status.style.color='var(--teal-dark)'; }
+  state.ventas.push({ id:uid(), productoId, cantidad, precioUnitario, cliente, fecha });
+  document.getElementById('v-cantidad').value=''; document.getElementById('v-precio').value=''; document.getElementById('v-cliente').value='';
+  await guardar();
+  renderAll();
+}
+
+async function borrarVenta(id){
+  state.ventas = state.ventas.filter(v=>v.id!==id);
+  await guardar();
+  renderAll();
+}
+
+async function copiarCodigo(){
+  const codigo = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+  document.getElementById('sync-box').value = codigo;
+  const s = document.getElementById('sync-status');
+  try{
+    await navigator.clipboard.writeText(codigo);
+    s.textContent = 'Código copiado. Pégalo en el otro dispositivo.'; s.style.color='var(--teal-dark)';
+  }catch(e){
+    s.textContent = 'Código generado abajo. Cópialo manualmente.'; s.style.color='var(--amber)';
+  }
+}
+
+async function cargarCodigo(){
+  const s = document.getElementById('sync-status');
+  const codigo = document.getElementById('sync-box').value.trim();
+  if(!codigo){ s.textContent = 'Pega primero el código.'; s.style.color='var(--coral)'; return; }
+  try{
+    const nuevo = JSON.parse(decodeURIComponent(escape(atob(codigo))));
+    if(!nuevo.productos || !nuevo.compras || !nuevo.ventas) throw new Error('formato inválido');
+    if(!confirm('Esto va a reemplazar los datos de este dispositivo con los del código. ¿Continuar?')) return;
+    state = nuevo;
+    await guardar();
+    renderAll();
+    s.textContent = 'Datos cargados correctamente.'; s.style.color='var(--teal-dark)';
+  }catch(e){
+    s.textContent = 'El código no es válido.'; s.style.color='var(--coral)';
+  }
+}
+
+async function borrarTodo(){
+  if(!confirm('¿Seguro que quieres borrar todos los datos? Esta acción no se puede deshacer.')) return;
+  state = { productos: [], compras: [], ventas: [] };
+  await guardar();
+  renderAll();
+}
+
+function descargar(nombre, contenido, tipo){
+  const blob = new Blob([contenido], {type:tipo});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function exportarJSON(){
+  descargar('respaldo-negocio-' + hoy() + '.json', JSON.stringify(state, null, 2), 'application/json');
+  const s = document.getElementById('datos-status');
+  s.textContent = 'Respaldo descargado.'; s.style.color='var(--teal-dark)';
+}
+
+function exportarCSV(){
+  let filas = [['tipo','fecha','producto','cantidad','precio_unitario','total','contraparte']];
+  state.compras.forEach(c=>{
+    const p = state.productos.find(x=>x.id===c.productoId);
+    filas.push(['compra', c.fecha, p?p.nombre:'', c.cantidad, c.costoUnitario, (c.cantidad*c.costoUnitario).toFixed(2), c.proveedor||'']);
+  });
+  state.ventas.forEach(v=>{
+    const p = state.productos.find(x=>x.id===v.productoId);
+    filas.push(['venta', v.fecha, p?p.nombre:'', v.cantidad, v.precioUnitario, (v.cantidad*v.precioUnitario).toFixed(2), v.cliente||'']);
+  });
+  const csv = filas.map(f=>f.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+  descargar('movimientos-' + hoy() + '.csv', csv, 'text/csv');
+  const s = document.getElementById('datos-status');
+  s.textContent = 'CSV descargado.'; s.style.color='var(--teal-dark)';
+}
+
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+  });
+});
+
+document.getElementById('c-fecha').value = hoy();
+document.getElementById('v-fecha').value = hoy();
+
+// Al abrir: si ya hay un código de negocio guardado en este navegador, entra directo.
+// Si no, pide el código (así vinculas celular y laptop al mismo registro).
+const codigoGuardado = localStorage.getItem(CODIGO_KEY);
+if(codigoGuardado){
+  codigoNegocio = codigoGuardado;
+  document.getElementById('app-root').style.display = 'block';
+  cargar();
+}else{
+  document.getElementById('gate').style.display = 'block';
+}
+</script>
+</body>
+</html>
